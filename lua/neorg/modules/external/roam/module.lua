@@ -20,6 +20,12 @@ module.config.public = {
 	node_no_name = false,
 	node_name_randomiser = false,
 	node_name_snake_case = false,
+	capture_targets = {
+		todo = "journal",
+		note = "journal",
+		meeting = "journal",
+		selection = "journal",
+	}
 }
 
 module.load = function()
@@ -786,7 +792,7 @@ module.public = {
 						local base_path = base_directory:gsub("([^%w])", "%%%1")
 						local rel_path = filename:match("^" .. base_path .. "/(.+)%..+")
 
-						local heading_prefix = string.match(item.heading, "^(%** )")
+						local heading_prefix = string.match(item.heading, "^(%** )"
 						local heading_text = module.private.get_heading_text(filename, tonumber(item.pos[1]))
 						if not heading_text then
 							return
@@ -1283,6 +1289,7 @@ module.on_event = function(event)
 		local input_table = {
 			template = event.content[1], -- Template name
 			kind = #event.content > 1 and event.content[2]:match("=(.+)") or "split", -- Split kind
+			target = module.config.public.capture_targets[event.content[1]] or "journal",
 		}
 		module.public.capture(input_table)
 	end

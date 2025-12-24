@@ -4,6 +4,8 @@ local module = neorg.modules.create("external.many-mans") -- Wish death upon me
 -- I'm tryin' to be what I'm destined to be
 -- And neorg's tryin' to take my life away
 -- https://www.youtube.com/watch?v=5D3crqpClPY
+--
+-- lol
 
 module.setup = function()
 	return {
@@ -789,7 +791,7 @@ module.public = {
 			end
 		end,
 
-		write_capture_to_journal = function(capture_kind)
+		write_capture_to_journal = function(capture_kind, target_config)
 			local function format_capture_text(text)
 				-- Convert to lowercase and capitalize the first letter
 				local formatted_text = text:lower():gsub("^%l", string.upper)
@@ -809,13 +811,40 @@ module.public = {
 			local lines = vim.api.nvim_buf_get_lines(vim.api.nvim_get_current_buf(), 0, -1, true)
 			vim.cmd("q!")
 
-			module.required["core.journal"].diary_today()
-			-- require("neorg.modules.core.journal.module")["private"].diary_today()
+			-- Determine target file based on the configuration
+			local target = target_config or "journal"
+			local current_workspace = module.required["core.dirman"].get_current_workspace()[2]
 
-			-- Process:
-			-- - Search for heading under Capture Kind in current buffer
-			-- -- If exists then paste the content in a level underneath it (after elevating)
-			-- -- If it doesn't exist then paste content with a new heading.
+			if target == "journal" then -- Journal
+				module.required["core.journal"].diary_today()
+			else -- Specified target is configured to be something other than journal
+			    local target_file = current_workspace .. "/" .. target  -- create the specifed target file
+				local target_dir = vim.fn.fnamemodify(target_file, ":h")
+				-- get the parent directory  and make it if it does not exist yet
+				vim.fn.mkdir(target_dir, "p")
+
+			    -- open or create the target file
+				if vim.fn.filereadable(target_file) == 1 then
+					vim.cmd("edit " .. target_file)
+				else
+					vim.cmd("edit " .. target_file)
+					--inject the metadat for a new file 
+					vim.cmd[[Neorg inject-metadata]]
+					local buf = vim.api.nvim_get_current_buf()
+					-- get the lines of the metadata and start with a line under the metadata
+					local meta_lines = module.public["meta-man"].read_metadata(buf)
+					for i, line in ipairs(meta_lines) do 
+						if line:match("^title:") then
+							local title = vim.fn.fnamemodify(target_file, ":t:r")
+							meta_lines[i] = "title: " .. title:gsub("^%l", string.upper)
+						end
+					end
+					vim.api.nvim_buf_set_lines(buf, 0, 0, false, meta_lines)
+					-- add initial heading that is the same as the title
+					-- but with a capital letter
+					vim.api.nvim_buf_set_lines(buf, 1, 1, false, {"* " .. title:gsub("^%l", string.upper)})
+				end
+			end
 
 			local capture_heading = format_capture_text(capture_kind)
 			local position = module.private.search_pattern("* " .. capture_heading)
@@ -981,7 +1010,17 @@ module.public = {
 				noremap = true,
 				silent = true,
 				callback = function()
-					module.public["buff-man"].write_capture_to_journal(capture_kind)
+					-- pass the target configuration to write function
+				    local roam_module = require("neorg").modules.get_module("external.roam")
+					vim.notify(vim.inspect(roam_module), vim.log.levels.INFO)
+
+					-- get the currently configured capture target
+					local target = .get_capture_target()
+
+
+
+					-- pass the capture target to the write function
+					module.public["buff-man"].write_capture_to_journal(capture_kind, target)
 				end,
 			})
 			return module.public["buff-man"].buf, module.public["buff-man"].win
